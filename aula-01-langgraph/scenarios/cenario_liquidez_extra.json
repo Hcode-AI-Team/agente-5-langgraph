@@ -1,0 +1,10 @@
+{
+  "portfolio_book": "Credit_Illiquid_HY",
+  "notionals_usd": 55000000,
+  "market_events": [
+    "Evento idiossincrático em emissor single-B; mercado secundário sem two-way estável."
+  ],
+  "var_limit_pct": 9.0,
+  "liquidity_days": 8.5,
+  "volatility_regime": "normal"
+}

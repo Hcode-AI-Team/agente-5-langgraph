@@ -1,0 +1,10 @@
+{
+  "portfolio_book": "ALM_RendaFixa_BR",
+  "notionals_usd": 42000000,
+  "market_events": [
+    "Curva DI estável; inflação implícita dentro da banda."
+  ],
+  "var_limit_pct": 12.0,
+  "liquidity_days": 2.0,
+  "volatility_regime": "normal"
+}

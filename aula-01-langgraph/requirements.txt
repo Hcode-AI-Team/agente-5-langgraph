@@ -1,0 +1,7 @@
+# Aula 1 — LangGraph + ADK + Langfuse (Python 3.10+)
+google-adk>=1.27.0
+langgraph>=1.0.0
+langchain-core>=0.3.0
+langfuse>=4.0.0
+pydantic>=2.0.0
+python-dotenv>=1.0.0

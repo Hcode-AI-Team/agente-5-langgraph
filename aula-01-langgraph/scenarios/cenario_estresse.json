@@ -1,0 +1,11 @@
+{
+  "portfolio_book": "Trading_Global_FX",
+  "notionals_usd": 185000000,
+  "market_events": [
+    "Surpresa geopolítica eleva premio de risco em emergentes.",
+    "Spreads de CDS corporativos abrem em bloco; correlações tendem a 1 no curto prazo."
+  ],
+  "var_limit_pct": 11.0,
+  "liquidity_days": 2.5,
+  "volatility_regime": "alta"
+}
