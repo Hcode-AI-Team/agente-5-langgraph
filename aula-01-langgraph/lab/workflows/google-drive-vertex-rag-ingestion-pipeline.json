@@ -1,0 +1,306 @@
+{
+  "name": "Google Drive to Vertex AI RAG Document Ingestion Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "triggerOn": "specificFolder",
+        "folderToWatch": {
+          "__rl": true,
+          "value": "SUBSTITUA_PELO_ID_DA_PASTA_NO_DRIVE",
+          "mode": "list",
+          "cachedResultName": "pasta-monitorada",
+          "cachedResultUrl": "https://drive.google.com/drive/folders/SUBSTITUA_PELO_ID_DA_PASTA_NO_DRIVE"
+        },
+        "event": "fileCreated",
+        "options": {}
+      },
+      "id": "f805ca76-38a3-4280-b9d6-559be1816d0d",
+      "name": "New File in Drive",
+      "type": "n8n-nodes-base.googleDriveTrigger",
+      "typeVersion": 1,
+      "position": [-144, 1488]
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $('New File in Drive').item.json.id}}",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "id": "98cff480-3330-4dbd-8f36-1712dcfb0587",
+      "name": "Download File",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [528, 1472]
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "options": {}
+      },
+      "id": "5047394b-fbad-4648-9025-e94c7507e4f3",
+      "name": "Extract Text from PDF",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [752, 1472]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the extracted text from the previous node\nconst extractedText = $input.first().json.text || '';\n\n// Chunking parameters\nconst chunkSize = 1000;\nconst chunkOverlap = 200;\n\n// Function to split text into overlapping chunks\nfunction chunkText(text, size, overlap) {\n  const chunks = [];\n  let start = 0;\n  \n  while (start < text.length) {\n    const end = Math.min(start + size, text.length);\n    const chunkText = text.slice(start, end);\n    \n    chunks.push({\n      text: chunkText,\n      metadata: {\n        start: start,\n        end: end,\n        length: chunkText.length,\n        chunkIndex: chunks.length\n      }\n    });\n    \n    // Move start position forward by (size - overlap)\n    start += (size - overlap);\n    \n    // Break if we've reached the end\n    if (end >= text.length) break;\n  }\n  \n  return chunks;\n}\n\n// Create chunks\nconst chunks = chunkText(extractedText, chunkSize, chunkOverlap);\n\n// Return array of chunk objects\nreturn chunks.map(chunk => ({\n  json: chunk\n}));"
+      },
+      "id": "fedb9140-8acc-4403-a0cb-bcf6ac1a8fe9",
+      "name": "Chunk Text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [976, 1472]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "id-1",
+              "name": "deterministic_id",
+              "value": "={{ $('Download File').item.json.id }}_{{ $itemIndex }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "c7c57edb-3b91-40b1-b917-1d47fb9fd577",
+      "name": "Create Deterministic IDs",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1200, 1472]
+    },
+    {
+      "parameters": {
+        "batchSize": 100,
+        "options": {}
+      },
+      "id": "acd09a77-6e79-41f6-8b97-f2b7fc6b5f74",
+      "name": "Loop Over Items",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [1424, 1472]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://us-east1-aiplatform.googleapis.com/v1/projects/SEU_PROJECT_ID/locations/us-east1/publishers/google/models/text-embedding-004:predict",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ \n  JSON.stringify({\n    \"instances\": [\n      {\n        \"content\": $json.text\n      }\n    ]\n  }) \n}}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "a80ca824-e1ac-4af2-b6a3-7faa88f65e67",
+      "name": "Generate Embeddings Batch",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [1648, 1472]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://us-east1-aiplatform.googleapis.com/v1/projects/SEU_PROJECT_NUMBER/locations/us-east1/indexes/SEU_INDEX_ID:upsertDatapoints",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{\n  JSON.stringify({\n    \"datapoints\": [\n      {\n        \"datapointId\": $('Create Deterministic IDs').item.json.deterministic_id,\n        \"featureVector\": $json.predictions[0].embeddings.values\n      }\n    ]\n  })\n}}",
+        "options": {}
+      },
+      "id": "43692ddf-d9b8-40bd-9841-10b9d82c7800",
+      "name": "Upsert Batch to Vector Search",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [1872, 1552]
+    },
+    {
+      "parameters": {
+        "projectId": "=SEU_PROJECT_ID",
+        "collection": "rag_document_state",
+        "documentId": "={{ $json.id }}"
+      },
+      "id": "ed158b4f-2a0c-41a0-bcb1-828ac25153e9",
+      "name": "Check File State",
+      "type": "n8n-nodes-base.googleFirebaseCloudFirestore",
+      "typeVersion": 1.1,
+      "position": [80, 1488],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "id-1",
+              "leftValue": "={{ $('Check File State').item.json.isEmpty() }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "id-2",
+              "leftValue": "={{ $('Check File State').item.json.hash }}",
+              "rightValue": "={{ $json.md5Checksum }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {}
+      },
+      "id": "f281b85f-e811-458b-8cdc-7706254ce9a1",
+      "name": "File Changed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [272, 1488]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "projectId": "SEU_PROJECT_ID",
+        "collection": "rag_document_state",
+        "updateKey": "file_id",
+        "columns": "file_id, modifiedTime, sha256Checksum"
+      },
+      "id": "3b5d9bdb-7ae5-45c0-8f41-7c0edd3be544",
+      "name": "Update File State",
+      "type": "n8n-nodes-base.googleFirebaseCloudFirestore",
+      "typeVersion": 1.1,
+      "position": [1872, 1280],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "id-1",
+              "name": "file_id",
+              "value": "={{ $('New File in Drive').item.json.id }}",
+              "type": "string"
+            },
+            {
+              "id": "id-2",
+              "name": "file_name",
+              "value": "={{ $('New File in Drive').item.json.name }}",
+              "type": "string"
+            },
+            {
+              "id": "id-3",
+              "name": "hash",
+              "value": "={{ $('New File in Drive').item.json.md5Checksum }}",
+              "type": "string"
+            },
+            {
+              "id": "id-4",
+              "name": "last_processed",
+              "value": "={{ $now }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5ad951d2-85a1-468d-aa8d-a525a73162af",
+      "name": "Prepare State Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1648, 1280]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "New File in Drive": {
+      "main": [[{ "node": "Check File State", "type": "main", "index": 0 }]]
+    },
+    "Download File": {
+      "main": [[{ "node": "Extract Text from PDF", "type": "main", "index": 0 }]]
+    },
+    "Extract Text from PDF": {
+      "main": [[{ "node": "Chunk Text", "type": "main", "index": 0 }]]
+    },
+    "Chunk Text": {
+      "main": [[{ "node": "Create Deterministic IDs", "type": "main", "index": 0 }]]
+    },
+    "Create Deterministic IDs": {
+      "main": [[{ "node": "Loop Over Items", "type": "main", "index": 0 }]]
+    },
+    "Loop Over Items": {
+      "main": [
+        [{ "node": "Prepare State Data", "type": "main", "index": 0 }],
+        [{ "node": "Generate Embeddings Batch", "type": "main", "index": 0 }]
+      ]
+    },
+    "Generate Embeddings Batch": {
+      "main": [[{ "node": "Upsert Batch to Vector Search", "type": "main", "index": 0 }]]
+    },
+    "Upsert Batch to Vector Search": {
+      "main": [[{ "node": "Loop Over Items", "type": "main", "index": 0 }]]
+    },
+    "Check File State": {
+      "main": [[{ "node": "File Changed?", "type": "main", "index": 0 }]]
+    },
+    "File Changed?": {
+      "main": [
+        [{ "node": "Download File", "type": "main", "index": 0 }],
+        []
+      ]
+    },
+    "Prepare State Data": {
+      "main": [[{ "node": "Update File State", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

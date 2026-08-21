@@ -92,6 +92,7 @@ Cobertura: regras de risco (`tools/risk_rules`), `llm_config`, cliente ADK, nós
 |---------|-----------|
 | [docs/roteiro-aula-90min.md](docs/roteiro-aula-90min.md) | Roteiro 1h30 (expositivo + código). |
 | [lab/guia.md](lab/guia.md) | Laboratório guiado ~1h. |
+| [lab/lab-nos-edges-60min.md](lab/lab-nos-edges-60min.md) | Laboratório 1h focado em nodes, edges e conditional edges. |
 | [docs/vertex-aula-02.md](docs/vertex-aula-02.md) | Ponte para deploy na Vertex AI (próxima aula). |
 
 ## Estrutura de código
