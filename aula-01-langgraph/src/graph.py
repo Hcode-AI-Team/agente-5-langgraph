@@ -14,17 +14,21 @@ from .nodes import (
     route_after_decisao,
     route_after_vol,
 )
-from .state import RiskCommitteeState
+from .state_models import StateModelKind, get_state_schema, resolve_state_model
 
 
-def build_risk_committee_graph():
+def build_risk_committee_graph(state_model: StateModelKind | str | None = None):
     """
     Fluxo:
 
     START → ingestao → analise_risco → (alta vol?) hedge_context → decisao
          → (breach?) revisao_humana → resposta → END
+
+    `state_model`: `typeddict` (padrão) ou `pydantic`. Se omitido, usa
+    `STATE_MODEL` no ambiente ou TypedDict.
     """
-    workflow = StateGraph(RiskCommitteeState)
+    kind = resolve_state_model(state_model)
+    workflow = StateGraph(get_state_schema(kind))
 
     workflow.add_node("ingestao", node_ingestao)
     workflow.add_node("analise_risco", node_analise_risco)

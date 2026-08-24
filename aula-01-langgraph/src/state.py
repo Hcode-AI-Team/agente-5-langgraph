@@ -1,10 +1,14 @@
 """
-Contrato de estado do grafo — single source of truth da orquestração.
+Contrato de estado do grafo — TypedDict (sem validação em runtime).
 
 Boas práticas (discutidas na aula):
 - campos explícitos e tipados (evita “estado bagunçado”);
 - separar *fatos* (métricas) de *interpretação* (LLM);
 - manter rastreabilidade: tudo que vai para o memo final deve ter origem no estado.
+
+O mesmo contrato em Pydantic v2 está em `state_pydantic.py`.
+A escolha do schema em tempo de execução fica em `state_models.py`
+(`--state-model typeddict|pydantic` ou `STATE_MODEL` no ambiente).
 """
 
 from __future__ import annotations

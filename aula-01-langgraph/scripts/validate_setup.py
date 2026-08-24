@@ -37,6 +37,7 @@ def main() -> int:
         ("langgraph", "langgraph"),
         ("langfuse", "langfuse"),
         ("dotenv", "python-dotenv"),
+        ("pydantic", "pydantic"),
     ):
         if importlib.util.find_spec(mod) is None:
             _fail(f"Pacote ausente: {label} (rode: pip install -r requirements.txt)")

@@ -11,14 +11,19 @@ import pytest
 from src.graph import build_risk_committee_graph
 from src.llm_config import reset_llm_backend_cache
 
+STATE_MODELS = ("typeddict", "pydantic")
+
 
 @pytest.mark.asyncio
-async def test_graph_quieto_completes_with_mock(clean_llm_env: None) -> None:
+@pytest.mark.parametrize("state_model", STATE_MODELS)
+async def test_graph_quieto_completes_with_mock(
+    clean_llm_env: None, state_model: str
+) -> None:
     os.environ["GEMINI_BACKEND"] = "mock"
     os.environ["SIMULATE_HUMAN_APPROVAL"] = "true"
     reset_llm_backend_cache()
 
-    graph = build_risk_committee_graph()
+    graph = build_risk_committee_graph(state_model)
     initial = {
         "portfolio_book": "ALM_Test",
         "notionals_usd": 5_000_000,
@@ -35,11 +40,14 @@ async def test_graph_quieto_completes_with_mock(clean_llm_env: None) -> None:
 
 
 @pytest.mark.asyncio
-async def test_graph_estresse_goes_through_hedge_branch(clean_llm_env: None) -> None:
+@pytest.mark.parametrize("state_model", STATE_MODELS)
+async def test_graph_estresse_goes_through_hedge_branch(
+    clean_llm_env: None, state_model: str
+) -> None:
     os.environ["GEMINI_BACKEND"] = "mock"
     reset_llm_backend_cache()
 
-    graph = build_risk_committee_graph()
+    graph = build_risk_committee_graph(state_model)
     scenario_path = Path(__file__).resolve().parents[1] / "scenarios" / "cenario_estresse.json"
     initial = json.loads(scenario_path.read_text(encoding="utf-8"))
     result = await graph.ainvoke(initial)
@@ -50,12 +58,15 @@ async def test_graph_estresse_goes_through_hedge_branch(clean_llm_env: None) -> 
 
 
 @pytest.mark.asyncio
-async def test_graph_liquidez_extra_hits_breach_path(clean_llm_env: None) -> None:
+@pytest.mark.parametrize("state_model", STATE_MODELS)
+async def test_graph_liquidez_extra_hits_breach_path(
+    clean_llm_env: None, state_model: str
+) -> None:
     os.environ["GEMINI_BACKEND"] = "mock"
     os.environ["SIMULATE_HUMAN_APPROVAL"] = "true"
     reset_llm_backend_cache()
 
-    graph = build_risk_committee_graph()
+    graph = build_risk_committee_graph(state_model)
     scenario_path = (
         Path(__file__).resolve().parents[1] / "scenarios" / "cenario_liquidez_extra.json"
     )

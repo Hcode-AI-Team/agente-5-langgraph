@@ -9,6 +9,7 @@ import pytest
 from src import nodes
 from src.llm_config import reset_llm_backend_cache
 from src.state import RiskCommitteeState
+from src.state_pydantic import RiskCommitteeStatePydantic, RiskMetrics
 
 
 @pytest.mark.asyncio
@@ -111,3 +112,41 @@ async def test_node_resposta_builds_memo() -> None:
     out = await nodes.node_resposta(state)
     assert "MEMORANDO" in out["final_memo"]
     assert "P" in out["final_memo"]
+
+
+@pytest.mark.asyncio
+async def test_nodes_accept_pydantic_instance() -> None:
+    ingested = await nodes.node_ingestao(
+        RiskCommitteeStatePydantic(portfolio_book="PYD", volatility_regime="alta")
+    )
+    assert ingested["portfolio_book"] == "PYD"
+    assert ingested["volatility_regime"] == "alta"
+
+    analysed = await nodes.node_analise_risco(
+        RiskCommitteeStatePydantic(
+            volatility_regime="alta",
+            notionals_usd=10_000_000,
+            var_limit_pct=50.0,
+            liquidity_days=2.0,
+        )
+    )
+    assert analysed["high_volatility"] is True
+
+    assert nodes.route_after_vol(RiskCommitteeStatePydantic(high_volatility=True)) == (
+        "hedge_context"
+    )
+    memo = await nodes.node_resposta(
+        RiskCommitteeStatePydantic(
+            portfolio_book="PYD",
+            recommended_action="manter",
+            rationale="ok",
+            risk_metrics=RiskMetrics(implied_var_pct=1.2),
+            var_limit_pct=10.0,
+            limit_breach=False,
+            compliance_checklist=["item"],
+            human_approved=True,
+            human_reviewer_notes="n",
+        )
+    )
+    assert "PYD" in memo["final_memo"]
+    assert "1.2" in memo["final_memo"]

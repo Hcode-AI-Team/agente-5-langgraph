@@ -66,7 +66,21 @@ cd aula-01-langgraph
 python -m src.main --scenario scenarios/cenario_quieto.json
 python -m src.main --scenario scenarios/cenario_estresse.json
 python -m src.main --scenario scenarios/cenario_liquidez_extra.json
+
+# Mesmo fluxo com contrato Pydantic (valida o JSON na entrada):
+python -m src.main --scenario scenarios/cenario_quieto.json --state-model pydantic
 ```
+
+## Modelos de estado (TypedDict ou Pydantic)
+
+O grafo aceita **dois contratos equivalentes**. O padrão continua `typeddict` para não quebrar os labs que editam `src/state.py`.
+
+| Modelo | Onde | Validação |
+|--------|------|-----------|
+| `typeddict` | [`src/state.py`](src/state.py) | Só no type checker (mypy/pyright). Payload inválido segue até `node_ingestao` normalizar. |
+| `pydantic` | [`src/state_pydantic.py`](src/state_pydantic.py) | Runtime: recusa `volatility_regime` fora de `baixa` / `normal` / `alta` e tipos errados. |
+
+Escolha na CLI (`--state-model`) ou no ambiente (`STATE_MODEL=pydantic`). Se adicionar um campo no estado, atualize **os dois** arquivos.
 
 ## Validar ambiente
 
@@ -99,13 +113,15 @@ Cobertura: regras de risco (`tools/risk_rules`), `llm_config`, cliente ADK, nós
 
 ```
 src/
-  state.py          # Contrato de estado (TypedDict)
+  state.py            # Contrato de estado (TypedDict — padrão)
+  state_pydantic.py   # Mesmo contrato em Pydantic v2
+  state_models.py     # Escolha do schema + leitura unificada
   tools/risk_rules.py
-  adk_client.py     # Chamada pontual ao LlmAgent (ADK)
-  nodes.py          # Nós async + roteadores
-  graph.py          # StateGraph + conditional edges
-  main.py           # CLI + span Langfuse raiz
-scenarios/          # Payloads JSON
+  adk_client.py       # Chamada pontual ao LlmAgent (ADK)
+  nodes.py            # Nós async + roteadores
+  graph.py            # StateGraph + conditional edges
+  main.py             # CLI + span Langfuse raiz
+scenarios/            # Payloads JSON
 ```
 
 ## Troubleshooting
