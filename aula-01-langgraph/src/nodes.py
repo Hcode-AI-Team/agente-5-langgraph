@@ -104,7 +104,7 @@ async def node_hedge_context(state: CommitteeState) -> dict:
 
 async def node_decisao(state: CommitteeState) -> dict:
     """Chama o Gemini (via ADK) para propor ação tática e justificativa."""
-    model = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+    model = os.environ.get("GEMINI_MODEL", "gemini-3.6-flash")
     instruction = (
         "Você é um especialista sênior de risco de mercado em um grande banco. "
         "Responda de forma objetiva e auditável. "

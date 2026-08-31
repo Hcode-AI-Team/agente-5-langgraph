@@ -61,7 +61,7 @@ async def _run_scenario(
     with propagate_attributes(
         user_id="turma_modulo2",
         session_id=scenario_id,
-        tags=["fiap", "aula-01", "langgraph"],
+        tags=["alun", "aula-01", "langgraph"],
     ):
         with lf.start_as_current_observation(
             as_type="span",
