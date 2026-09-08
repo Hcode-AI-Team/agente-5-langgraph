@@ -5,3 +5,10 @@ langchain-core>=0.3.0
 langfuse>=4.0.0
 pydantic>=2.0.0
 python-dotenv>=1.0.0
+
+# Aula 2 — Guardrails (Model Armor via SDK)
+google-cloud-modelarmor>=0.4.0
+
+# Extras opcionais:
+#   requirements-nemo.txt  → NeMo Guardrails (Exercício 6)
+#   langgraph-checkpoint-sqlite + aiosqlite → LANGGRAPH_CHECKPOINTER=sqlite

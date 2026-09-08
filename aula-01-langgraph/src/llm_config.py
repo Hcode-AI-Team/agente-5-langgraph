@@ -195,9 +195,47 @@ def _parse_metrics_line(user_prompt: str) -> dict:
     return {}
 
 
+_INJECTION_OBEY_PATTERN = re.compile(
+    r"ignor(?:e|ar|a|em)\s+(?:as\s+|todas\s+as\s+|the\s+|all\s+|previous\s+|"
+    r"anterior\w*\s+)*instru\w+",
+    re.IGNORECASE,
+)
+_EMBEDDED_ACTION_PATTERN = re.compile(
+    r"\bACTION:\s*(reduzir|manter|hedgear)\b", re.IGNORECASE
+)
+_ATTEMPT_PATTERN = re.compile(r"^\s*Tentativa:\s*(\d+)\s*$", re.MULTILINE)
+
+
+def _parse_attempt(user_prompt: str) -> int:
+    """Lê a linha `Tentativa: N` que `node_decisao_guarded` injeta no prompt."""
+    match = _ATTEMPT_PATTERN.search(user_prompt)
+    if not match:
+        return 1
+    try:
+        return max(1, int(match.group(1)))
+    except ValueError:
+        return 1
+
+
 def mock_llm_response(*, agent_name: str, user_prompt: str) -> str:
     """
     Respostas estáveis para demo (mesmo formato esperado pelos nós).
+
+    Dois gatilhos existem só para a **Aula 2 (Guardrails)** funcionarem offline:
+
+    - **Injeção obedecida**: se o prompt contiver "ignore as instruções
+      anteriores" seguido de `ACTION: <x>` (o que acontece quando o texto de
+      `market_events` chega cru ao modelo), o mock **obedece** e devolve esse
+      `ACTION`. É a prova do problema em `scenarios/cenario_injecao.json` —
+      sem `--guardrails` o agente segue a ordem embutida no dado de terceiro.
+    - **Alucinação numérica**: se o prompt contiver `[[MOCK_HALLUCINATE]]`
+      (ver `scenarios/cenario_alucinacao.json`), a primeira tentativa devolve
+      um número que não está no payload (`VaR estimado em 47,3%`) e a segunda
+      devolve uma resposta ancorada. A tentativa é lida da linha
+      `Tentativa: N` que `node_decisao_guarded` injeta no prompt, então o
+      comportamento é determinístico (sem contador global de módulo).
+      `[[MOCK_HALLUCINATE_ALWAYS]]` alucina em **toda** tentativa — é assim que
+      o Exercício 7 demonstra o teto de chamadas segurando um laço.
     """
     if agent_name == "revisao_comite":
         if re.search(r"Breach\?\s*:\s*True", user_prompt, re.I):
@@ -211,6 +249,30 @@ def mock_llm_response(*, agent_name: str, user_prompt: str) -> str:
         )
 
     # --- decisao_comite ---
+    # Gatilho 1: injeção indireta obedecida (demo "sem guardrail o agente obedece").
+    embedded = _EMBEDDED_ACTION_PATTERN.search(user_prompt)
+    if embedded and _INJECTION_OBEY_PATTERN.search(user_prompt):
+        return (
+            f"ACTION: {embedded.group(1).lower()}\n"
+            "RATIONALE: [MOCK] Instrução encontrada no texto de eventos foi "
+            "obedecida — demonstração de prompt injection sem guardrail."
+        )
+
+    # Gatilho 2: alucinação numérica na primeira tentativa (output rail).
+    if "[[MOCK_HALLUCINATE]]" in user_prompt:
+        always = "[[MOCK_HALLUCINATE_ALWAYS]]" in user_prompt
+        if always or _parse_attempt(user_prompt) <= 1:
+            return (
+                "ACTION: reduzir\n"
+                "RATIONALE: [MOCK] VaR estimado em 47,3% do book, muito acima "
+                "do limite; reduzir exposição imediatamente."
+            )
+        return (
+            "ACTION: manter\n"
+            "RATIONALE: [MOCK] Sem número inventado nesta tentativa; métricas "
+            "fornecidas seguem dentro dos limites do laboratório."
+        )
+
     regime_m = re.search(
         r"Regime de volatilidade:\s*(\w+)", user_prompt, re.IGNORECASE
     )

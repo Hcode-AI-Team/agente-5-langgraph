@@ -54,6 +54,8 @@ LANGFUSE_BASE_URL=http://localhost:3000
 SIMULATE_HUMAN_APPROVAL=true
 ```
 
+> **Atenção:** o `.env` do repositório **não** traz a linha `GEMINI_BACKEND` e já vem com Vertex apontando para um projeto real (`GOOGLE_CLOUD_PROJECT` + `GOOGLE_GENAI_USE_VERTEXAI=TRUE`). Sem **adicionar** `GEMINI_BACKEND=mock`, o agente tenta Vertex e pede ADC. Confira também `SIMULATE_HUMAN_APPROVAL`, que no repositório vem como `false`.
+
 Rode os três cenários e abra o Langfuse em **Tracing → Traces**:
 
 ```bash
@@ -65,6 +67,8 @@ python -m src.main --scenario scenarios/cenario_liquidez_extra.json
 - [ ] Três traces com nome `comite_risco_intraday`.
 - [ ] Abra um deles: só existe **um filho** (`decisao_llm_adk`). Os nós `ingestao`, `analise_risco`, `hedge_context`, `resposta` são invisíveis. Isso é o que vamos resolver.
 - [ ] Repare em **Sessions**: cada cenário virou uma session (`session_id=scenario_id`) e o usuário é `turma_modulo2` — isso já vem do `main.py`.
+
+> **Nota sobre self-host:** o Langfuse v4 roda em _events_only mode_. Toda a validação deste lab é feita pela UI; as APIs públicas de leitura (`/api/public/traces`, `/observations`, `/scores`, `/sessions`) respondem 404 nesse modo. As de **prompts, datasets e models** continuam funcionando normalmente.
 
 ---
 
@@ -135,7 +139,7 @@ from .llm_config import resolve_llm_backend   # já existe no arquivo
     with propagate_attributes(
         user_id="turma_modulo2",
         session_id=scenario_id,
-        tags=["fiap", "aula-01", "langgraph"],
+        tags=["fiap", "aula-01", "langgraph"],                  # ← no código está "alun"
         environment=os.environ.get("APP_ENV", "lab"),          # ← novo
         version="aula-01-v2",                                   # ← novo
         metadata={                                              # ← novo
@@ -193,6 +197,8 @@ Em `src/adk_client.py`, dentro de `_run_adk_llm_real`, capture o uso do evento f
     return result, usage                                          # ← devolve tupla
 ```
 
+Ajuste também a anotação de retorno das **duas** funções, de `-> str` para `-> tuple[str, dict[str, int]]`. Não quebra em runtime, mas um lab sobre auditabilidade não deveria deixar o contrato mentindo.
+
 No `run_adk_llm` (função pública), ajuste os dois `return` do caminho mock para devolver uma estimativa (4 caracteres ≈ 1 token) e mantenha a assinatura:
 
 ```python
@@ -218,7 +224,7 @@ Em `src/nodes.py`, `node_decisao` e `node_revisao_humana`:
 
 ### B3. Cadastrar o preço do modelo
 
-Na UI: **Settings → Models**. Verifique se `gemini-2.5-flash` existe com preço. Se não existir (comum em self-host novo), clique **Add model**:
+Na UI: **Settings → Models**. O Langfuse 4.x já traz ~175 modelos gerenciados, e `gemini-2.5-flash` costuma estar entre eles com preço definido — nesse caso o custo aparece sozinho e você pode pular direto para a validação. Se não existir, clique **Add model**:
 
 - Model name: `gemini-2.5-flash`
 - Match pattern: `(?i)^gemini-2\.5-flash$`
@@ -228,7 +234,10 @@ Na UI: **Settings → Models**. Verifique se `gemini-2.5-flash` existe com preç
 
 - [ ] Rode o cenário de estresse. Abra a generation: `usage` preenchido e **custo em USD** calculado.
 - [ ] **Home**: o gráfico "Model cost" deixa de ser zero.
-- [ ] `pytest tests/test_adk_client.py -q` — atualize os testes para a nova assinatura `(texto, usage)`.
+- [ ] Atualize os testes para a nova assinatura `(texto, usage)`. São **dois** arquivos:
+      - `tests/test_adk_client.py` — desempacote o retorno nos dois testes que chamam `run_adk_llm`.
+      - `tests/test_nodes.py` — o `fake_run` de `test_node_decisao_parses_llm_output` devolve string e passa a falhar com `ValueError: too many values to unpack (expected 2)`. Faça-o devolver a tupla.
+- [ ] `python -m pytest tests/ -q` verde antes de seguir para a Parte C.
 
 ---
 
@@ -243,7 +252,6 @@ Regras de negócio que já sabemos verificar sem LLM:
 | `acao_valida`       | BOOLEAN | `recommended_action` ∈ {reduzir, manter, hedgear}          |
 | `formato_ok`        | BOOLEAN | `llm_decision_raw` começa com `ACTION:`                    |
 | `coerencia_breach`  | BOOLEAN | se `limit_breach` é True, a ação **não** pode ser `manter` |
-| `tamanho_rationale` | NUMERIC | `len(rationale)` — sinal de verbosidade pode ser `manter`  |
 | `tamanho_rationale` | NUMERIC | `len(rationale)` — sinal de verbosidade                    |
 
 Em `src/main.py`, dentro do `with lf.start_as_current_observation(...) as root:` após o `ainvoke`:
@@ -331,6 +339,8 @@ Em `src/nodes.py`, `node_decisao`, substitua a string `instruction` fixa:
     ) as gen:
 ```
 
+> **Cuidado com a precedência do modelo.** A partir daqui o `config` do prompt **ganha** do `GEMINI_MODEL` do `.env` — o env vira apenas fallback. Como o repositório vem com `GEMINI_MODEL=gemini-3.6-flash` e o config do prompt define `gemini-2.5-flash`, o modelo registrado na generation muda silenciosamente ao concluir a D2. Ou alinhe os dois valores, ou trate isso em sala: é exatamente o tipo de mudança de comportamento que a observabilidade existe para tornar visível.
+
 ### D3. Trocar o prompt sem tocar no código
 
 1. Rode `cenario_estresse`. No trace, a generation mostra **Prompt: comite/decisao v1**.
@@ -344,6 +354,7 @@ Em `src/nodes.py`, `node_decisao`, substitua a string `instruction` fixa:
 
 - [ ] Dois traces do mesmo cenário, um em v1 e outro em v2, filtráveis por `prompt version`.
 - [ ] Desligue o Langfuse (`docker compose stop langfuse-web`) e rode o agente: o `fallback` segura e o agente não quebra. Suba de novo.
+      Espere **~40 s** e vários `ERROR` no log (`Failed to export span batch`, `Error while fetching prompt`) — são os retries do exportador OTLP e do fetch do prompt. É o comportamento correto: o memorando final sai no fim. Não mate o processo achando que travou.
 
 ---
 
@@ -377,12 +388,17 @@ lf.create_dataset(name="comite-regressao",
 for path in sorted(Path("scenarios").glob("*.json")):
     lf.create_dataset_item(
         dataset_name="comite-regressao",
+        id=path.stem,                  # ← torna o script idempotente
         input=json.loads(path.read_text(encoding="utf-8")),
         expected_output={"acoes_aceitas": EXPECTED[path.stem]},
         metadata={"origem": path.name},
     )
 print("ok")
 ```
+
+Sem o `id=`, cada execução cria itens novos: rodar duas vezes deixa o dataset com 6 itens e envenena a comparação entre runs.
+
+Rode a partir de `aula-01-langgraph/` — o `Path("scenarios")` é relativo ao diretório atual:
 
 ```bash
 python scripts/seed_dataset.py
@@ -403,6 +419,9 @@ from langfuse import get_client, Evaluation
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
+
+# res.format() usa emojis; sem isto o print quebra no console Windows (cp1252)
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 from src.graph import build_risk_committee_graph
 from src.state_models import prepare_initial_state, get_state_value
@@ -442,6 +461,8 @@ res = dataset.run_experiment(
 print(res.format())
 lf.flush()
 ```
+
+> **Windows:** a linha `sys.stdout.reconfigure(...)` não é opcional. O `res.format()` imprime emojis (🧪, 💡) e, sem ela, o script termina em `UnicodeEncodeError: 'charmap' codec can't encode character '\U0001f4a1'`. O experimento até roda, mas o `lf.flush()` final nunca é executado. Alternativa equivalente: exportar `PYTHONIOENCODING=utf-8`.
 
 Compare as duas versões do prompt:
 

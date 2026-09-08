@@ -92,7 +92,77 @@ def main() -> int:
             "traces não aparecerão na UI."
         )
 
+    issues += _check_guardrails(vertex_ready)
     return 1 if issues else 0
+
+
+def _has_sqlite_saver() -> bool:
+    """`langgraph.checkpoint.sqlite` é um pacote separado e opcional."""
+    try:
+        return importlib.util.find_spec("langgraph.checkpoint.sqlite") is not None
+    except ModuleNotFoundError:
+        return False
+
+
+def _check_guardrails(vertex_ready: bool) -> int:
+    """
+    Aula 2 — avisa o que está ligado e o que falta, sem exigir nada.
+
+    Guardrail em mock é um cenário legítimo do laboratório, então nada aqui é
+    falha; o objetivo é a pessoa não descobrir na hora da demo que o rail do
+    Model Armor está fail-closed sem template.
+    """
+    print("\n--- Guardrails (Aula 2) ---")
+
+    if _truthy(os.environ.get("GUARDRAILS_ENABLED")):
+        _ok("GUARDRAILS_ENABLED=true (grafo guardado por padrão)")
+    else:
+        print("[INFO] Guardrails desligados — use --guardrails para ativar.")
+
+    mode = (os.environ.get("GUARDRAIL_INPUT_MODE") or "block").strip().lower()
+    failure = (os.environ.get("GUARDRAIL_FAILURE_MODE") or "closed").strip().lower()
+    _ok(f"input rail: {mode} | modo de falha: {failure}")
+
+    if importlib.util.find_spec("google.cloud.modelarmor_v1") is None:
+        print(
+            "[AVISO] google-cloud-modelarmor ausente — o backend `gcp` do Model "
+            "Armor vai falhar (pip install -r requirements.txt)."
+        )
+    else:
+        _ok("import google.cloud.modelarmor_v1")
+
+    armor_backend = (os.environ.get("MODEL_ARMOR_BACKEND") or "auto").strip().lower()
+    effective = armor_backend
+    if effective == "auto":
+        effective = "gcp" if vertex_ready else "mock"
+    _ok(f"Model Armor: MODEL_ARMOR_BACKEND={armor_backend} (efetivo: {effective})")
+    if effective == "gcp" and failure == "closed":
+        print(
+            "[AVISO] Backend `gcp` com fail-closed: sem o template criado, TODA "
+            "execução é bloqueada. Rode `python scripts/setup_model_armor.py` "
+            "ou use MODEL_ARMOR_BACKEND=mock."
+        )
+
+    checkpointer = (os.environ.get("LANGGRAPH_CHECKPOINTER") or "memory").strip().lower()
+    if checkpointer == "sqlite" and not _has_sqlite_saver():
+        print(
+            "[AVISO] LANGGRAPH_CHECKPOINTER=sqlite sem langgraph-checkpoint-sqlite "
+            "— vai cair para MemorySaver, e `--resume` só funciona no mesmo "
+            "processo (pip install langgraph-checkpoint-sqlite aiosqlite)."
+        )
+    else:
+        _ok(f"checkpointer: {checkpointer}")
+
+    if _truthy(os.environ.get("GUARDRAIL_NEMO")):
+        if importlib.util.find_spec("nemoguardrails") is None:
+            print(
+                "[AVISO] GUARDRAIL_NEMO=true sem nemoguardrails instalado "
+                "(pip install -r requirements-nemo.txt); use NEMO_BACKEND=mock."
+            )
+        else:
+            _ok("import nemoguardrails")
+
+    return 0
 
 
 if __name__ == "__main__":

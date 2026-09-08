@@ -1,0 +1,6 @@
+# Extra OPCIONAL — Aula 2, Exercício 6 (NeMo Guardrails).
+# Não instale para rodar os testes: o padrão do laboratório é NEMO_BACKEND=mock.
+#
+#   pip install -r requirements-nemo.txt
+#   GUARDRAIL_NEMO=true NEMO_BACKEND=nemo python -m src.main --guardrails ...
+nemoguardrails>=0.24.0

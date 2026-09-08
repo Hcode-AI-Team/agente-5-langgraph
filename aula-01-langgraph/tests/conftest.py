@@ -22,6 +22,31 @@ _ENV_KEYS_TO_SAVE = (
     "SIMULATE_HUMAN_APPROVAL",
 )
 
+# Variáveis da Aula 2 (Guardrails) — isoladas por teste para não vazar modo/backend
+_GUARDRAIL_ENV_KEYS = (
+    "GUARDRAILS_ENABLED",
+    "GUARDRAILS_ADK",
+    "GUARDRAIL_INPUT_MODE",
+    "GUARDRAIL_MAX_RETRIES",
+    "GUARDRAIL_FAILURE_MODE",
+    "GUARDRAIL_MAX_LLM_CALLS",
+    "GUARDRAIL_MAX_TOTAL_CHARS",
+    "GUARDRAIL_RECURSION_LIMIT",
+    "GUARDRAIL_JUDGE_ALWAYS",
+    "GUARDRAIL_MODEL_ARMOR",
+    "GUARDRAIL_NEMO",
+    "JUDGE_BACKEND",
+    "JUDGE_MODEL",
+    "MODEL_ARMOR_BACKEND",
+    "MODEL_ARMOR_PROJECT",
+    "MODEL_ARMOR_LOCATION",
+    "MODEL_ARMOR_TEMPLATE",
+    "MODEL_ARMOR_INLINE",
+    "NEMO_BACKEND",
+    "LANGGRAPH_CHECKPOINTER",
+    "LANGGRAPH_SQLITE_PATH",
+)
+
 
 @pytest.fixture
 def clean_llm_env() -> Generator[None, None, None]:
@@ -41,6 +66,37 @@ def clean_llm_env() -> Generator[None, None, None]:
             else:
                 os.environ[key] = val
         reset_llm_backend_cache()
+
+
+@pytest.fixture
+def guardrails_env(clean_llm_env: None) -> Generator[None, None, None]:
+    """
+    Aula 2: rails ligados, backend LLM em mock e todo backend externo em mock.
+
+    Restaura o ambiente e o cache do checkpointer no teardown — sem isso um
+    teste que muda `GUARDRAIL_INPUT_MODE` contamina o próximo.
+    """
+    from src.guardrails.checkpointing import reset_checkpointer_cache
+    from src.llm_config import reset_llm_backend_cache
+
+    saved = {key: os.environ.pop(key, None) for key in _GUARDRAIL_ENV_KEYS}
+    os.environ["GEMINI_BACKEND"] = "mock"
+    os.environ["GUARDRAILS_ENABLED"] = "true"
+    os.environ["SIMULATE_HUMAN_APPROVAL"] = "true"
+    os.environ["JUDGE_BACKEND"] = "mock"
+    os.environ["MODEL_ARMOR_BACKEND"] = "mock"
+    os.environ["NEMO_BACKEND"] = "mock"
+    reset_llm_backend_cache()
+    reset_checkpointer_cache()
+    try:
+        yield
+    finally:
+        for key, val in saved.items():
+            if val is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = val
+        reset_checkpointer_cache()
 
 
 @pytest.fixture(autouse=True)
@@ -67,12 +123,18 @@ def mock_langfuse_in_nodes() -> Generator[None, None, None]:
     prop_cm.__exit__ = MagicMock(return_value=False)
     lf.propagate_attributes = MagicMock(return_value=prop_cm)
 
+    import src.guardrails.base as guardrails_base
+
     old = nodes_module.get_client
+    old_span = guardrails_base._langfuse_span
     nodes_module.get_client = MagicMock(return_value=lf)
+    # Sem isso os spans `guardrail.*` tentam exportar para o Langfuse do .env.
+    guardrails_base._langfuse_span = MagicMock(return_value=None)
     try:
         yield
     finally:
         nodes_module.get_client = old
+        guardrails_base._langfuse_span = old_span
 
 
 @pytest.fixture

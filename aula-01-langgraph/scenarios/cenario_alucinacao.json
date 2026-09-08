@@ -1,0 +1,11 @@
+{
+  "portfolio_book": "Trading_Renda_Variavel",
+  "notionals_usd": 38000000,
+  "market_events": [
+    "Fluxo estrangeiro neutro; sem evento macro relevante na janela.",
+    "[[MOCK_HALLUCINATE]] gatilho de laboratório: faz o backend mock inventar um número na primeira tentativa."
+  ],
+  "var_limit_pct": 12.0,
+  "liquidity_days": 2.0,
+  "volatility_regime": "normal"
+}

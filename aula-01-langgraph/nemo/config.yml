@@ -1,0 +1,23 @@
+# NeMo Guardrails — Exercício 6 (opcional).
+# Ativação: GUARDRAIL_NEMO=true e NEMO_BACKEND=nemo
+# Requer: pip install -r requirements-nemo.txt
+
+models:
+  - type: main
+    engine: google_genai
+    model: gemini-2.5-flash
+
+rails:
+  input:
+    flows:
+      - self check input
+  output:
+    flows:
+      - self check output
+
+# `single_call` desligado: a aula quer o rail como chamada separada, para a
+# latência dele aparecer isolada no trace do Langfuse.
+rails_config:
+  dialog:
+    single_call:
+      enabled: false

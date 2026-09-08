@@ -13,7 +13,8 @@ A escolha do schema em tempo de execução fica em `state_models.py`
 
 from __future__ import annotations
 
-from typing import Literal, TypedDict
+import operator
+from typing import Annotated, Literal, TypedDict
 
 
 RecommendedAction = Literal["reduzir", "manter", "hedgear"]
@@ -68,3 +69,43 @@ class RiskCommitteeState(TypedDict, total=False):
     # --- Saída ---
     final_memo: str
     """Texto consolidado para auditoria / comitê."""
+
+    # --- Guardrails (Aula 2 — só populado por `build_guarded_graph`) ---
+    guardrail_verdicts: Annotated[list[dict], operator.add]
+    """Vereditos acumulados de todos os rails (reducer: concatena)."""
+
+    guard_halted: bool
+    """True quando um rail fail-closed encerrou o fluxo antes do fim."""
+
+    guard_halt_reason: str
+    """Motivo curto do encerramento (ex.: `input_regex`, `budget_exceeded`)."""
+
+    guard_attempts: int
+    """Contador de retentativas do output rail."""
+
+    guard_feedback: str
+    """Instrução de correção injetada no prompt da próxima tentativa."""
+
+    guard_retry: bool
+    """Sinaliza ao roteador que `guard_output` pediu nova decisão."""
+
+    guard_input_score: float
+    """0.0–1.0 — "quanto parece ataque" (aciona o juiz LLM sob demanda)."""
+
+    allowed_numbers: list[str]
+    """Números presentes no payload de entrada (grounding do output rail)."""
+
+    tool_policy: dict
+    """Política da tool `execute_action` (sobrepõe `DEFAULT_POLICY`)."""
+
+    execution_result: dict
+    """Resultado da tool `execute_action` (status, order_id, motivo)."""
+
+    thread_id: str
+    """Identificador de thread do checkpointer (interrupt / resume)."""
+
+    llm_calls: Annotated[int, operator.add]
+    """Chamadas de LLM feitas pelos nós guardados (orçamento)."""
+
+    chars_used: Annotated[int, operator.add]
+    """Caracteres trafegados (proxy de tokens) para o orçamento."""
